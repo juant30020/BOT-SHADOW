@@ -21,8 +21,10 @@ const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQue
 installFluentFfmpegQueue();
 
 const commands = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'menu']) {
+let purgaPlugin;
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'menu', 'purga']) {
   const plugin = require(`./plugins/${name}`);
+  if (name === 'purga') purgaPlugin = plugin;
   for (const c of [plugin.command, ...(plugin.aliases || [])]) commands.set(c, plugin);
 }
 
@@ -202,12 +204,15 @@ function describeCommand(message, body, isGroup, sourceSock) {
   return `En ${where}: ${text}`;
 }
 
-async function handleMessage(message, session) {
+async function handleMessage(message, session, source = 'live') {
   if (!message?.message) return;
   const fromMe = !!message.key.fromMe;
   if (fromMe && sentIds.has(message.key.id)) return;
   const chatId = message.key.remoteJid;
   if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return;
+
+  // LA PURGA observa toda actividad válida antes de decidir si es un comando.
+  try { await purgaPlugin?.observeMessage?.(message, session.sock, source); } catch (e) { logger.error(`Error registrando LA PURGA: ${e.message}`); }
 
   const body = getMessageContent(message);
   if (!body) return;
@@ -280,12 +285,12 @@ function firstTime(message, handledIds) {
   return !seen;
 }
 
-async function handleCommandBatch(messages, session, since) {
+async function handleCommandBatch(messages, session, since, source = 'live') {
   for (const message of messages || []) {
     if (session !== activeSession) return;
     if (since !== undefined && !isRecent(message, since)) continue;
     try {
-      await handleMessage(message, session);
+      await handleMessage(message, session, source);
     } catch (e) {
       logger.error(`Error procesando mensaje: ${e.message}`);
     }
@@ -400,6 +405,7 @@ async function connectToWhatsApp() {
       }
 
       if (connection === 'close') {
+        Promise.resolve(purgaPlugin?.connectionClosed?.()).catch((e) => logger.error(`Error registrando desconexión de LA PURGA: ${e.message}`));
         session.connected = false;
         const error = lastDisconnect?.error;
         const code = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
@@ -443,6 +449,7 @@ async function connectToWhatsApp() {
         try { fs.unlinkSync(QR_FILE); } catch {}
         logger.info('Bot Conectado');
         startTempCleaner();
+        Promise.resolve(purgaPlugin?.connectionOpened?.(currentSock)).catch((e) => logger.error(`Error recuperando LA PURGA: ${e.message}`));
       }
     });
 
@@ -456,8 +463,8 @@ async function connectToWhatsApp() {
         }
       }
       for (const message of messages) rememberSoundSticker(message);
-      if (type === 'notify') return handleCommandBatch(messages, session);
-      if (type === 'append') return handleCommandBatch(messages, session, session.startedAt - STARTUP_GRACE_S);
+      if (type === 'notify') return handleCommandBatch(messages, session, undefined, 'notify');
+      if (type === 'append') return handleCommandBatch(messages, session, session.startedAt - STARTUP_GRACE_S, 'append');
     });
 
     currentSock.ev.on('messaging-history.set', ({ messages, syncType }) => {
@@ -466,7 +473,7 @@ async function connectToWhatsApp() {
       if (syncType !== INITIAL_BOOTSTRAP && syncType !== RECENT) return;
       // Baileys puede entregar un mensaje nuevo solo en el historial si coincide con un upsert en el búfer.
       const since = Math.max(session.startedAt, Math.floor(Date.now() / 1000) - STARTUP_GRACE_S);
-      return handleCommandBatch(messages, session, since);
+      return handleCommandBatch(messages, session, since, 'history');
     });
   } catch (error) {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
