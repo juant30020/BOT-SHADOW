@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 cd "$(dirname "$0")" || exit 1
 
 IS_TERMUX=0
@@ -60,7 +60,6 @@ stop_old_copy
 if [ "$IS_TERMUX" = 1 ]; then
   NEED=""
   command -v node >/dev/null || NEED="$NEED nodejs-lts"
-  command -v ffmpeg >/dev/null || NEED="$NEED ffmpeg"
   [ -f "$PREFIX/share/fonts/TTF/DejaVuSans-Bold.ttf" ] || NEED="$NEED ttf-dejavu"
   if [ -n "$NEED" ]; then
     echo "Instalando$NEED"
@@ -69,7 +68,6 @@ if [ "$IS_TERMUX" = 1 ]; then
   fi
 else
   command -v node >/dev/null || { echo "Falta Node.js 20 o más nuevo."; exit 1; }
-  command -v ffmpeg >/dev/null || { echo "Falta ffmpeg."; exit 1; }
 fi
 
 if ! node -v >/dev/null 2>&1; then
@@ -81,56 +79,6 @@ if ! node -v >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! ffmpeg -version >/dev/null 2>&1; then
-  echo "ffmpeg está instalado pero no arranca."
-  [ "$IS_TERMUX" = 1 ] && echo "Ejecuta: pkg update && pkg upgrade -y"
-  exit 1
-fi
-
-check_update() {
-  [ -n "$BOT_NO_UPDATE_CHECK" ] && return
-  [ -d .git ] && command -v git >/dev/null && [ -t 0 ] || return
-  echo "Buscando actualizaciones..."
-  if command -v timeout >/dev/null; then
-    timeout 20 git fetch -q origin 2>/dev/null || { echo "No se pudo revisar si hay actualizaciones."; return; }
-  else
-    git fetch -q origin 2>/dev/null || { echo "No se pudo revisar si hay actualizaciones."; return; }
-  fi
-  local upstream behind answer old_head
-  upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || return
-  behind=$(git rev-list --count "HEAD..$upstream" -- . ':(exclude).github' ':(exclude)*.md' 2>/dev/null)
-  if [ "${behind:-0}" -eq 0 ]; then
-    echo "El bot está actualizado."
-    return
-  fi
-  echo ""
-  echo "Hay una actualización del bot ($behind cambios):"
-  git log --format='  - %s' -n 10 "HEAD..$upstream" -- . ':(exclude).github' ':(exclude)*.md'
-  while true; do
-    printf "¿Quieres actualizar ahora? Escribe si o no y presiona Enter: "
-    read -r answer || answer=no
-    case "$answer" in
-      s|S|si|Si|SI|sí|Sí|SÍ) break ;;
-      n|N|no|No|NO)
-        echo "No se actualizó. Te lo vuelvo a preguntar la próxima vez que inicies el bot."
-        return ;;
-      *) echo "Escribe si o no." ;;
-    esac
-  done
-  old_head=$(git rev-parse HEAD)
-  if ! git pull --ff-only -q && ! node utils/gitRepair.js; then
-    echo "No se pudo actualizar. Si cambiaste archivos del bot, guarda una copia y bórralos, o vuelve a instalarlo."
-    return
-  fi
-  if ! git diff --quiet "$old_head" HEAD -- package.json package-lock.json; then
-    echo "Instalando dependencias nuevas..."
-    npm install --omit=dev --no-audit --no-fund || echo "No se pudieron instalar las dependencias. Revisa tu internet."
-  fi
-  echo "Bot actualizado."
-  BOT_NO_UPDATE_CHECK=1 exec bash start.sh
-}
-check_update
-
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 if [ "$NODE_MAJOR" -lt 20 ]; then
   echo "Se necesita Node.js 20 o más nuevo."
@@ -138,7 +86,28 @@ if [ "$NODE_MAJOR" -lt 20 ]; then
   exit 1
 fi
 
-if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libwebp; then
+if ! node scripts/check-media-tools.js; then
+  if [ "$IS_TERMUX" = 1 ] && ! node -e 'require("./config/env").loadEnv();process.exit(process.env.FFMPEG_PATH ? 0 : 1)' >/dev/null; then
+    echo "Instalando ffmpeg en Termux..."
+    pkg update -y && pkg install -y ffmpeg || { echo "No se pudo instalar ffmpeg."; exit 1; }
+    node scripts/check-media-tools.js || exit 1
+  else
+    echo "Instala FFmpeg y FFprobe o configura FFMPEG_PATH y FFPROBE_PATH en .env."
+    [ "$IS_TERMUX" = 1 ] && echo "Ejecuta: pkg update && pkg upgrade -y"
+    exit 1
+  fi
+fi
+
+check_update() {
+  [ -n "$BOT_NO_UPDATE_CHECK" ] && return
+  [ -d .git ] && command -v git >/dev/null && [ -t 0 ] || return
+  node utils/safeUpdate.js
+  [ $? -eq 2 ] && BOT_NO_UPDATE_CHECK=1 exec bash start.sh
+}
+check_update
+
+FFMPEG_BIN=$(node -e 'require("./config/env").loadEnv();process.stdout.write(require("./utils/ffmpegBin").resolveFfmpegPath())')
+if ! "$FFMPEG_BIN" -hide_banner -encoders 2>/dev/null | grep -q libwebp; then
   echo "ffmpeg no tiene libwebp, los stickers no van a funcionar."
 fi
 

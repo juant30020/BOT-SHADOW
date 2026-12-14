@@ -33,7 +33,7 @@ async function cachedGroupMetadata(jid, sock = activeSocket) {
   try { return await fetchMetadata(jid, sock); } catch { return undefined; }
 }
 
-function installGroupCache(sock) {
+function installGroupCache(sock, onParticipantsUpdate) {
   if (!sock || sockets.has(sock)) return sock;
   const cache = new Map();
   const inflight = new Map();
@@ -46,7 +46,10 @@ function installGroupCache(sock) {
     inflight.delete(jid);
   };
 
-  sock.ev.on('group-participants.update', ({ id }) => invalidate(id));
+  sock.ev.on('group-participants.update', update => {
+    invalidate(update.id);
+    onParticipantsUpdate?.(update);
+  });
   sock.ev.on('groups.update', updates => { for (const u of updates || []) invalidate(u.id); });
   sock.ev.on('groups.upsert', groups => {
     for (const g of groups || []) {

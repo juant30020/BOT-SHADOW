@@ -57,4 +57,11 @@ function isOwnerMessage(key, senderId) {
   return candidates.some((c) => c && isOwner(c));
 }
 
-module.exports = { OWNERS, isOwner, isOwnerMessage, addOwner };
+function isOwnerNumberMessage(key, senderId, number) {
+  const expected = cleanNumber(number);
+  if (!expected) return false;
+  const candidates = [senderId, key?.participantAlt, key?.remoteJidAlt, key?.senderPn, phoneFromLid(senderId)];
+  return candidates.some((candidate) => cleanNumber(String(candidate || '').split('@')[0].split(':')[0]) === expected);
+}
+
+module.exports = { OWNERS, isOwner, isOwnerMessage, isOwnerNumberMessage, addOwner };
