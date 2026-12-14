@@ -62,7 +62,20 @@ async function startBot(onCommand = noop) {
     pino: () => ({}),
     'qrcode-terminal': {},
     './config/settings': { isChatAllowed: () => true, getSetting: () => false },
+    './config/env': { loadEnv: noop },
     './config/owner': { OWNERS: [], isOwnerMessage: () => false },
+    './core/commandRegistry': {
+      commandRegistry: {
+        commands: new Map(),
+        clear() { this.commands.clear(); },
+        register(value) {
+          for (const token of [value.command, ...(value.aliases || [])]) this.commands.set(token.toLowerCase(), value);
+        },
+        resolve(token) { return this.commands.get(String(token || '').toLowerCase()) || null; },
+      },
+    },
+    './core/accessControl': { canUseModule: () => true },
+    './notifications/service': { notifications: { notify: noop, setSocket: noop } },
     './utils/baileys': { loadBaileys: async () => baileys },
     './utils/common': require('../utils/common'),
     './utils/ffmpegQueue': { installFluentFfmpegQueue: noop },

@@ -1,5 +1,7 @@
 'use strict';
 
+require('./config/env').loadEnv();
+
 const fs = require('fs');
 const path = require('path');
 const pino = require('pino');
@@ -11,6 +13,9 @@ const { loadBaileys } = require('./utils/baileys');
 const { checkRateLimit, shouldNotifyLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
 const { isChatAllowed, getSetting } = require('./config/settings');
+const { commandRegistry } = require('./core/commandRegistry');
+const { canUseModule } = require('./core/accessControl');
+const { notifications } = require('./notifications/service');
 const { findLink } = require('./utils/linkMedia');
 const { installSoundStickerSupport, rememberSoundSticker } = require('./utils/soundSticker');
 const { installSendLimiter } = require('./utils/sendLimiter');
@@ -20,12 +25,18 @@ const { installPendingProgress } = require('./utils/pendingProgress');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
 
-const commands = new Map();
 let purgaPlugin;
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'menu', 'purga']) {
-  const plugin = require(`./plugins/${name}`);
-  if (name === 'purga') purgaPlugin = plugin;
-  for (const c of [plugin.command, ...(plugin.aliases || [])]) commands.set(c, plugin);
+let groupPlugin;
+commandRegistry.clear();
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'menu', 'purga', 'modules', 'ai', 'downloads', 'hd', 'groups']) {
+  const loaded = require(`./plugins/${name}`);
+  const plugins = Array.isArray(loaded?.plugins) ? loaded.plugins : [loaded];
+  for (const plugin of plugins) {
+    if (!plugin || typeof plugin.handler !== 'function') continue;
+    if (name === 'purga') purgaPlugin = plugin;
+    if (name === 'groups') groupPlugin = plugin;
+    commandRegistry.register(plugin);
+  }
 }
 
 const AUTH_DIR = path.join(__dirname, 'baileys_auth_info');
@@ -212,12 +223,19 @@ async function handleMessage(message, session, source = 'live') {
   if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return;
 
   // LA PURGA observa toda actividad válida antes de decidir si es un comando.
-  try { await purgaPlugin?.observeMessage?.(message, session.sock, source); } catch (e) { logger.error(`Error registrando LA PURGA: ${e.message}`); }
+  try { await purgaPlugin?.observeMessage?.(message, session.sock, source); } catch (e) {
+    logger.error(`Error registrando LA PURGA: ${e.message}`);
+    notifications.notify('purga', `No se pudo registrar actividad de LA PURGA: ${e.message}`, { key: `purga-observe:${e?.name || 'Error'}` });
+  }
+  try { await groupPlugin?.observeMessage?.(message, session.sock); } catch (e) {
+    logger.error(`Error en herramientas de grupo: ${e.message}`);
+    notifications.notify('errors', `Error en herramientas de grupo: ${e.message}`, { key: `group-observe:${e?.name || 'Error'}` });
+  }
 
   const body = getMessageContent(message);
   if (!body) return;
   const cmd = body.split(/\s+/, 1)[0].toLowerCase();
-  const plugin = commands.get(cmd);
+  const plugin = commandRegistry.resolve(cmd);
   if (!plugin || !firstTime(message, session.handledIds)) return;
 
   const isGroup = chatId.endsWith('@g.us');
@@ -233,6 +251,11 @@ async function handleMessage(message, session, source = 'live') {
       logger.error(`Error en reply: ${err.message}`);
     }
   };
+
+  if (plugin.module && !canUseModule({ module: plugin.module, chatId, isGroup, senderId, key: message.key, owner })) {
+    logger.info(`${commandLog} — módulo ${plugin.module} deshabilitado o no permitido`);
+    return reply(`El módulo ${plugin.module} no está habilitado para este chat.`);
+  }
 
   const checkLimit = () => checkRateLimit(limitId(message.key, senderId), {
     chatId,
@@ -260,8 +283,17 @@ async function handleMessage(message, session, source = 'live') {
   try {
     const run = () => withConnectedSocket(session, sock => plugin.handler(message, sock, reply, isGroup, body, owner));
     await (owner ? runWithPriority(run) : run());
+    notifications.notify('activity', `Comando ${plugin.id || plugin.command} ejecutado en ${isGroup ? 'grupo' : 'chat privado'}.`, {
+      key: `activity:${chatId}:${plugin.id || plugin.command}`,
+    });
+    if (plugin.id === 'purga' || plugin.command === '/purga') {
+      notifications.notify('purga', 'Se ejecutó un comando autorizado de LA PURGA.', {
+        key: `purga-command:${chatId}:${message.key.id || plugin.command}`,
+      });
+    }
   } catch (e) {
     logger.error(`Error ejecutando ${cmd}: ${e?.stack || e}`);
+    notifications.notify('errors', `Error en ${plugin.id || plugin.command}: ${e?.message || e}`, { key: `command:${plugin.id || plugin.command}:${e?.name || 'Error'}` });
   }
 }
 
@@ -322,6 +354,7 @@ async function connectToWhatsApp() {
       makeCacheableSignalKeyStore,
       Browsers,
       proto,
+      WAMessageStubType,
     } = baileys;
     installSoundStickerSupport(proto, logger);
 
@@ -363,7 +396,13 @@ async function connectToWhatsApp() {
     const session = activeSession;
     installSendLimiter(currentSock, run => withConnectedSocket(session, run));
     trackSentMessages(currentSock);
-    installGroupCache(currentSock);
+    installGroupCache(currentSock, update => {
+      if (currentSock !== activeSession.sock) return;
+      Promise.resolve(groupPlugin?.handleParticipantUpdate?.(currentSock, update)).catch(error => {
+        logger.error(`Error procesando evento de grupo: ${error.message}`);
+        notifications.notify('errors', `Evento de grupo: ${error.message}`, { key: `group-event:${error?.name || 'Error'}` });
+      });
+    });
     installPendingProgress(currentSock);
     session.sock = currentSock;
 
@@ -406,11 +445,13 @@ async function connectToWhatsApp() {
 
       if (connection === 'close') {
         Promise.resolve(purgaPlugin?.connectionClosed?.()).catch((e) => logger.error(`Error registrando desconexión de LA PURGA: ${e.message}`));
+        notifications.setSocket(null);
         session.connected = false;
         const error = lastDisconnect?.error;
         const code = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
         const loggedOut = code === DisconnectReason.loggedOut;
         logger.warn(`Conexión cerrada. Código: ${code}. Detalle: ${error?.message || 'sin detalle'}.`);
+        notifications.notify('connection', `Conexión cerrada (código ${code ?? 'desconocido'}).`, { key: `connection-closed:${code ?? 'unknown'}` });
         if (code === 403) logger.error('Código 403: WhatsApp suspendió este número.');
         if (loggedOut) {
           activeSession = newCommandSession();
@@ -441,6 +482,7 @@ async function connectToWhatsApp() {
       }
 
       if (connection === 'open') {
+        const reconnecting = wasConnected;
         session.connected = true;
         wakeSession(session);
         wasConnected = true;
@@ -449,6 +491,8 @@ async function connectToWhatsApp() {
         try { fs.unlinkSync(QR_FILE); } catch {}
         logger.info('Bot Conectado');
         startTempCleaner();
+        notifications.setSocket(currentSock);
+        if (reconnecting) notifications.notify('connection', 'Conexión de WhatsApp restablecida.', { key: 'connection-restored' });
         Promise.resolve(purgaPlugin?.connectionOpened?.(currentSock)).catch((e) => logger.error(`Error recuperando LA PURGA: ${e.message}`));
       }
     });
@@ -467,6 +511,22 @@ async function connectToWhatsApp() {
       if (type === 'append') return handleCommandBatch(messages, session, session.startedAt - STARTUP_GRACE_S, 'append');
     });
 
+    currentSock.ev.on('messages.update', updates => {
+      if (currentSock !== activeSession.sock) return;
+      Promise.resolve(groupPlugin?.handleMessageUpdate?.(currentSock, updates, WAMessageStubType.REVOKE)).catch(error => {
+        logger.error(`Error recuperando mensajes eliminados: ${error.message}`);
+        notifications.notify('errors', `Error en antidelete: ${error.message}`, { key: `antidelete-update:${error?.name || 'Error'}` });
+      });
+    });
+
+    currentSock.ev.on('messages.delete', event => {
+      if (currentSock !== activeSession.sock) return;
+      Promise.resolve(groupPlugin?.handleMessageDelete?.(currentSock, event)).catch(error => {
+        logger.error(`Error recuperando mensajes eliminados: ${error.message}`);
+        notifications.notify('errors', `Error en antidelete: ${error.message}`, { key: `antidelete-delete:${error?.name || 'Error'}` });
+      });
+    });
+
     currentSock.ev.on('messaging-history.set', ({ messages, syncType }) => {
       if (currentSock !== activeSession.sock) return;
       const { INITIAL_BOOTSTRAP, RECENT } = proto.HistorySync.HistorySyncType;
@@ -477,6 +537,7 @@ async function connectToWhatsApp() {
     });
   } catch (error) {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
+    notifications.notify('errors', `No se pudo iniciar la conexión: ${error?.message || error}`, { key: `connection-start:${error?.name || 'Error'}` });
     scheduleReconnect();
   } finally {
     connectionInProgress = false;

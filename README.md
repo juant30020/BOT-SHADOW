@@ -23,11 +23,15 @@ así que puedes abrirlos y leer lo que hacen.
 - Convierte en stickers las fotos y videos que le mandan, y borra solo
   los archivos temporales.
 
-#### Qué no hace
+#### Datos y servicios externos
 
-- No manda tus datos, fotos ni mensajes a otros servidores.
-- No lee tus contactos ni los archivos del teléfono.
-- No pide contraseñas ni datos de pago.
+- Los comandos originales de stickers conservan su flujo existente. Los módulos
+  opcionales de descargas, IA y HD sí envían el enlace, consulta o imagen al
+  proveedor externo correspondiente cuando se usan; revisa la sección
+  [Integración BOT-SHADOW](#integración-bot-shadow) antes de activarlos.
+- No lee archivos del teléfono fuera de los que el usuario envía al bot o que
+  el propio bot genera.
+- No solicites ni envíes contraseñas, cookies, tokens ni credenciales por chat.
 
 #### A qué se conecta
 
@@ -35,15 +39,16 @@ así que puedes abrirlos y leer lo que hacen.
   son los sitios oficiales.
 - yt-dlp e instaloader no vienen con el bot. Si quieres stickers desde
   links, los instalas tú con pkg, winget o pip, desde sus sitios oficiales.
-- Cuando arranca, consulta en GitHub cuál es la versión actual de
-  WhatsApp Web. Después solo habla con WhatsApp.
-- Al iniciarlo, revisa en GitHub si hay una versión nueva del bot. Solo
-  la descarga si tú aceptas.
+- Al conectarse, consulta la versión de WhatsApp Web y habla con WhatsApp.
+- Al iniciarse desde los scripts, revisa si hay una versión nueva del bot.
+  Solo la aplica si tú aceptas y el actualizador confirma que es seguro; ante
+  cambios locales, divergencia o archivos protegidos se detiene.
 - Si alguien usa `#s <link>`, el bot baja ese video del sitio del link
   (TikTok, Facebook, X, YouTube o Pinterest con yt-dlp; Instagram con instaloader). Solo
   baja videos públicos y no pide tu cuenta de ninguno de esos sitios. Las
   fotos de Pinterest las baja el bot directo de los servidores de imágenes
-  de Pinterest.
+  de Pinterest. Los nuevos comandos de descarga usan proveedores descritos
+  en [Integración BOT-SHADOW](#integración-bot-shadow).
 
 #### Dónde quedan tus datos
 
@@ -381,21 +386,11 @@ antes de iniciar. Así nunca quedan dos copias a la vez.
 Cada vez que inicias el bot con `bash start.sh`, revisa si hay una
 versión nueva y te pregunta si quieres actualizar. Escribe `si` y Enter.
 
-Para actualizar a mano, detén el bot y escribe:
-
-```bash
-cd ~/botstickers && git pull && bash start.sh
-```
-
-Si dice que no se pudo actualizar porque cambiaste archivos del bot,
-descarta esos cambios y actualiza:
-
-```bash
-cd ~/botstickers && git checkout . && git pull && bash start.sh
-```
-
-No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
-`config/owners.json` y `config/settings.json` no se tocan al actualizar.
+No uses `git checkout .`, `git reset --hard` ni `git pull` para forzar una
+actualización: el actualizador seguro cancela si detecta cambios locales,
+divergencia o archivos protegidos. Conserva esos cambios y revisa la
+actualización manualmente. La sesión y configuración personalizada están
+protegidas; aun así, guarda una copia de seguridad antes de actualizar.
 
 ### Si el bot deja de responder cuando sales de Termux
 
@@ -514,14 +509,14 @@ versión vieja que no se actualiza sola. Actualízala a mano una vez:
 
 1. Detén el bot.
 2. Descarga otra vez el ZIP y descomprímelo en una carpeta nueva.
-3. Copia de la carpeta vieja a la nueva la carpeta `baileys_auth_info` y
-   los archivos `config/owners.json` y `config/settings.json`. Si
-   `config/settings.json` no existe, es porque nunca usaste los comandos
-   del dueño y no hace falta copiarlo.
+3. Copia de la carpeta vieja a la nueva `baileys_auth_info`,
+   `purga/data/`, `data/`, `.env` si existe, y los archivos personalizados
+   de `config/` (`owners.json`, `settings.json`, `integration.json`).
+   Copia solo los que existan y conserva una copia de seguridad.
 4. Abre `iniciar.bat` en la carpeta nueva.
 
-Si descargaste el bot con Git, basta con escribir `git pull` en la carpeta
-del bot y abrir `iniciar.bat`.
+Si descargaste el bot con Git, no fuerces `git pull`; usa el actualizador
+seguro. Si bloquea la actualización, revisa los cambios y consérvalos.
 
 ### Si el bot ya no responde tus comandos
 
@@ -566,3 +561,163 @@ Después de esto el bot ya no puede entrar. Si lo inicias, mostrará
 
 Si cambias de teléfono o vuelves a vincular el bot, quita también el
 dispositivo viejo desde Dispositivos vinculados.
+
+## Integración BOT-SHADOW
+
+La integración conserva el arranque de BOT-SHADOW, sus comandos originales,
+su sesión Baileys única y LA PURGA. Los módulos de integración son opt-in por
+grupo cuando corresponde. No se inicia Wakaru ni se crea una segunda conexión.
+
+### Instalación en Ubuntu
+
+Se requiere Node.js 20 o posterior. Instala Node.js desde una fuente oficial,
+y luego instala las dependencias del sistema y del proyecto:
+
+```bash
+sudo apt update
+sudo apt install -y git ffmpeg python3 python3-pip pipx
+git clone https://github.com/opgbl/botstickers.git BOT-SHADOW
+cd BOT-SHADOW
+npm ci
+cp .env.example .env
+nano .env
+npm start
+```
+
+Para búsqueda por nombre en YouTube, instala `yt-dlp` (por ejemplo,
+`pipx install yt-dlp`) y configura `YTDLP_PATH` en `.env` si no está en `PATH`.
+Los comandos originales de stickers desde enlaces mantienen sus dependencias
+propias. Vincula WhatsApp siguiendo las instrucciones que muestra el bot. No
+compartas `baileys_auth_info`, `.env` ni `config/owners.json`.
+
+### Windows 10 y Windows 11
+
+1. Instala Node.js 20 o posterior, Git y FFmpeg. Puedes instalar FFmpeg con
+   `winget install Gyan.FFmpeg`.
+2. Clona o extrae el repositorio y abre una terminal en la carpeta del bot:
+
+   ```powershell
+   git clone https://github.com/opgbl/botstickers.git BOT-SHADOW
+   cd BOT-SHADOW
+   npm ci
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+3. En `.env`, configura las credenciales de los proveedores que vayas a usar.
+   Para búsquedas por nombre instala `yt-dlp` con
+   `winget install yt-dlp.yt-dlp`; si no queda en `PATH`, establece
+   `YTDLP_PATH=C:\ruta\completa\yt-dlp.exe` (usa una ruta entre comillas si
+   tiene espacios).
+4. Inicia con doble clic en `iniciar.bat` o ejecuta `.\iniciar.bat`. El script
+   instala dependencias faltantes, busca actualizaciones seguras y mantiene el
+   proceso en primer plano. No abras una segunda copia del bot.
+
+Para comprobar problemas con ejecutables, abre una terminal nueva tras
+instalarlos y ejecuta `node --version`, `ffmpeg -version` y
+`yt-dlp --version`. Comprueba que `.env` esté junto a `index.js` y que
+`YTDLP_PATH` apunte al archivo `.exe`, no a la carpeta. La ruta configurada
+relativa se interpreta desde la carpeta del proyecto.
+
+### Prefijos, alias y administración
+
+Prefijos iniciales: `#` y `.`. La configuración persiste en
+`config/integration.json`.
+
+| Comando (propietario) | Uso |
+| --- | --- |
+| `#prefijo list` | Consulta los prefijos |
+| `#prefijo add !` / `#prefijo remove !` | Añade o quita un prefijo |
+| `#alias play .musica` | Añade un alias con prefijo |
+| `#alias play reset` | Elimina los alias personalizados del comando |
+| `#modulo list` | Consulta los módulos y la política del grupo |
+| `#modulo downloads on|off` | En privado cambia el estado global; en un grupo cambia su política |
+| `#grupo vincular principal|admin|purga` | Vincula el grupo actual a un rol |
+| `#grupo list` | Consulta los grupos vinculados |
+| `#permisos` | Consulta la política del grupo actual |
+| `#adminbot add|remove <número>` | Administra autorizados del bot |
+| `#notificacion <categoría> on|off` | Configura una categoría de avisos |
+
+El propietario del bot no es lo mismo que un administrador de WhatsApp.
+Los administradores autorizados del bot se configuran con `#adminbot` o
+`BOT_ADMIN_NUMBERS`. Los administradores de cada grupo solo pueden activar
+herramientas locales del grupo; no se convierten en propietarios.
+`#grupo vincular purga` no sustituye al comando original `/purga vincular`.
+
+Políticas iniciales de rol: grupo principal (stickers, descargas, IA y
+utilidades), grupo de LA PURGA (stickers y LA PURGA), grupo administrativo
+(IA administrativa, avisos y herramientas autorizadas), grupos normales
+(stickers y utilidades) y chats privados (funciones personales, IA y
+herramientas del propietario). Los identificadores de grupo se vinculan luego
+de conectar el bot. IA administrativa solo responde al propietario y a
+administradores autorizados del bot.
+
+Por defecto, `downloads` e `ai` están activos globalmente; `hd` y `groups`
+están apagados. Los permisos por rol limitan su uso en grupos. El propietario
+puede habilitar `hd` con `#modulo hd on`; las herramientas de grupo requieren
+`#modulo groups on` dentro del grupo y después su activación individual.
+
+### Comandos de módulos
+
+| Comando | Función y límites |
+| --- | --- |
+| `.play`, `.ytmp3` | Busca por nombre con `yt-dlp` o procesa un enlace YouTube; descarga mediante Wakafy |
+| `.ytmp4` | Procesa YouTube y descarga mediante Wakafy |
+| `.spotify` | Metadatos públicos de canciones/álbumes y búsqueda del audio en YouTube; no descarga audio directamente de Spotify ni admite playlists; álbumes limitados a 10 pistas |
+| `.soundcloud` | Pistas individuales mediante endpoints públicos de SoundCloud; no sets/playlists |
+| `.tiktok` | Descarga mediante un servicio web externo sin clave configurada; disponibilidad y privacidad dependen del proveedor |
+| `.instagram`, `.facebook`, `.pinterest`, `.twitter` | Procesamiento compatible mediante rutas Wakafy |
+| `.ai`, `.ia` | Conversación con memoria por usuario y chat; `.ai reset` o `.ai borrar memoria` borra la memoria de esa conversación |
+| `.hd`, `.mejorar` | Mejora una imagen adjunta o citada con iLoveIMG; entrada máxima de 15 MB |
+
+En cada grupo, un administrador puede usar `#antilink on|off`,
+`#welcome on|off`, `#goodbye on|off` y
+`#herramienta hidetag|kick|add|promote|demote|antidelete on|off`, después
+de que el propietario permita el módulo `groups` para el grupo. Las operaciones
+kick/add/promote/demote también exigen que el bot sea administrador del grupo.
+`antidelete` está apagado por defecto: conserva temporalmente en memoria texto
+y captions (máximo 500 mensajes, una hora) y los vuelve a publicar si recibe el
+evento de eliminación. No restaura medios, no sobrevive reinicios y no archiva
+el contenido en disco.
+
+### Proveedores, credenciales y costes
+
+- **Descargas Wakafy:** configura `WAKAFY_API_KEY`; opcionalmente
+  `WAKAFY_BASE_URL`. YouTube usa `/v1/media/ytmp3` y `/v1/media/ytmp4`;
+  Instagram/Facebook/X/Pinterest usan las rutas `/v1/media/*dl`. Wakafy recibe
+  el enlace consultado. La disponibilidad, cuotas, términos y precios dependen
+  de Wakafy; confírmalos con el proveedor antes de usarlo.
+- **SoundCloud:** no requiere una clave propia configurada; obtiene un
+  identificador público dinámico. Puede dejar de funcionar si SoundCloud cambia
+  sus endpoints.
+- **TikTok:** el descargador implementado no requiere clave configurada, pero
+  depende de un servicio de terceros. No se garantiza disponibilidad, coste ni
+  tratamiento de datos.
+- **IA:** configura `AI_PROVIDER=openai-compatible`, `OPENAI_BASE_URL`,
+  `OPENAI_MODEL` y `OPENAI_API_KEY`; o `AI_PROVIDER=wakafy` junto con
+  `WAKAFY_API_KEY`, `WAKAFY_AI_PATH` y `WAKAFY_AI_MODEL`. La consulta y el
+  contexto se envían al proveedor elegido. El coste/cuota depende de ese
+  proveedor. No hay herramientas de terminal, código, archivos ni
+  administración disponibles para la IA.
+- **HD:** no requiere una API key configurada; la sesión efímera se obtiene de
+  iLoveIMG y la imagen se sube allí. El repositorio de referencia no documenta
+  una tarifa o cuota verificable; consulta las condiciones actuales de
+  iLoveIMG antes de usarlo.
+
+No se integraron playlists de Spotify, sets de SoundCloud, ni restauración de
+medios eliminados. La disponibilidad de servicios externos no está garantizada.
+Usa descargas solo cuando tengas derecho a hacerlo y respeta los términos de
+cada plataforma.
+
+### Notificaciones y actualización
+
+Las categorías `errors`, `purga`, `connection`, `security`, `activity` y
+`downloads` se configuran individualmente con `#notificacion`. Los avisos y la
+memoria de IA se guardan localmente en `data/`; no incluyen credenciales
+deliberadamente. Vincula el grupo administrativo con `#grupo vincular admin`.
+
+El actualizador solo aplica actualizaciones fast-forward aprobadas, sobre una
+rama que siga a `origin`, con árbol de trabajo limpio y sin cambios en archivos
+protegidos. Si se detiene, no fuerces `git pull` ni descartes tus cambios:
+revisa la diferencia y respalda sesión, configuración y datos. No borres ni
+migres manualmente la base de LA PURGA.

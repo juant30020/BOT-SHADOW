@@ -8,7 +8,14 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 
 // El código de LA PURGA viaja versionado por origin; los datos locales no.
-const PROTECTED_PATHS = ['purga/data/', 'datos/', 'data/', 'config/purga.json', 'config/purga/'];
+const PROTECTED_PATHS = [
+  'purga/data/', 'datos/', 'data/', 'temp/', 'baileys_auth_info/',
+  'config/purga.json', 'config/purga/', 'config/integration.json',
+  'config/settings.json', 'config/owners.json',
+  'core/', 'services/', 'notifications/', 'plugins/modules.js', 'plugins/ai.js',
+  'plugins/downloads.js', 'plugins/hd.js', 'plugins/groups.js',
+  '.env',
+];
 const PROTECTED_DATABASE = /(?:^|\/)[^/]+\.(?:db|sqlite|sqlite3)$/i;
 
 function runGit(args, runner = spawnSync) {
@@ -17,7 +24,9 @@ function runGit(args, runner = spawnSync) {
 }
 
 function isProtected(file) {
-  return PROTECTED_PATHS.some((item) => file === item || file.startsWith(item)) || PROTECTED_DATABASE.test(file);
+  const normalized = String(file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  return PROTECTED_PATHS.some((item) => normalized === item || normalized.startsWith(item))
+    || PROTECTED_DATABASE.test(normalized);
 }
 
 function currentBranch(runner) {

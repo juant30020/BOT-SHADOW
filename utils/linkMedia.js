@@ -10,6 +10,7 @@ const path = require('path');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
+const { resolveYtDlpPath, resolveInstaloaderPath } = require('./externalTools');
 
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
 const MAX_DOWNLOAD = '50M';
@@ -78,16 +79,12 @@ async function missingToolMsg(url) {
 
 /** Ruta de yt-dlp: YTDLP_PATH, bin/yt-dlp del proyecto o el del sistema. */
 function ytDlpPath() {
-  if (process.env.YTDLP_PATH) return process.env.YTDLP_PATH;
-  const local = path.join(__dirname, '..', 'bin', 'yt-dlp');
-  return existsSync(local) ? local : 'yt-dlp';
+  return resolveYtDlpPath();
 }
 
 /** Ruta de instaloader: INSTALOADER_PATH, bin/instaloader del proyecto o el del sistema. */
 function instaloaderPath() {
-  if (process.env.INSTALOADER_PATH) return process.env.INSTALOADER_PATH;
-  const local = path.join(__dirname, '..', 'bin', 'instaloader');
-  return existsSync(local) ? local : 'instaloader';
+  return resolveInstaloaderPath();
 }
 
 execFile(ytDlpPath(), ['--version'], { timeout: 30 * 1000 }, (err) => {

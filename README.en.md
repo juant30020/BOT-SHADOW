@@ -24,11 +24,15 @@ so you can open them and read what they do.
 - Turns the photos and videos people send into stickers, and deletes the
   temporary files by itself.
 
-#### What it doesn't do
+#### Data and external services
 
-- It doesn't send your data, photos or messages to other servers.
-- It doesn't read your contacts or the files on your phone.
-- It doesn't ask for passwords or payment details.
+- The original sticker commands keep their existing flow. Optional download,
+  AI and HD modules do send the link, prompt or image to their external
+  provider when used; review [BOT-SHADOW integration](#bot-shadow-integration)
+  before enabling them.
+- It doesn't read files on your phone other than files users send to the bot
+  or files the bot creates.
+- Never send passwords, cookies, tokens or credentials in chat.
 
 #### What it connects to
 
@@ -37,15 +41,17 @@ so you can open them and read what they do.
 - yt-dlp and instaloader don't come with the bot. If you want stickers
   from links, you install them yourself with pkg, winget or pip, from
   their official sources.
-- When it starts, it checks GitHub for the current WhatsApp Web version.
-  After that it only talks to WhatsApp.
-- When you start it, it checks GitHub for a new version of the bot. It
-  only downloads it if you accept.
+- On connection it checks the WhatsApp Web version and talks to WhatsApp.
+- When started by the project scripts, it checks for bot updates. It only
+  applies an update after you accept and the safe updater approves it; local
+  changes, divergence or protected files stop the update.
 - If someone uses `#s <link>`, the bot downloads that video from the
   link's site (TikTok, Facebook, X, YouTube or Pinterest with yt-dlp; Instagram with
   instaloader). It only downloads public videos and doesn't ask for
   your account on any of those sites. Pinterest photos are downloaded
-  by the bot directly from Pinterest's image servers.
+  by the bot directly from Pinterest's image servers. The new download
+  commands use the providers described in
+  [BOT-SHADOW integration](#bot-shadow-integration).
 
 #### Where your data stays
 
@@ -389,22 +395,11 @@ copy before starting. That way there are never two copies at once.
 Every time you start the bot with `bash start.sh`, it checks for a new
 version and asks if you want to update. Type `si` and Enter.
 
-To update by hand, stop the bot and type:
-
-```bash
-cd ~/botstickers && git pull && bash start.sh
-```
-
-If it says it couldn't update because you changed the bot's files,
-discard those changes and update:
-
-```bash
-cd ~/botstickers && git checkout . && git pull && bash start.sh
-```
-
-You don't lose the session or your settings: the `baileys_auth_info`
-folder, `config/owners.json` and `config/settings.json` aren't touched
-when updating.
+Do not use `git checkout .`, `git reset --hard` or `git pull` to force an
+update: the safe updater cancels if it detects local changes, divergence or
+protected files. Keep those changes and review the update manually. The
+session and custom configuration are protected; still, make a backup before
+updating.
 
 ### If the bot stops replying when you leave Termux
 
@@ -522,14 +517,14 @@ old version that doesn't update itself. Update it by hand once:
 
 1. Stop the bot.
 2. Download the ZIP again and unzip it into a new folder.
-3. Copy the `baileys_auth_info` folder and the `config/owners.json` and
-   `config/settings.json` files from the old folder into the new one. If
-   `config/settings.json` doesn't exist, it's because you never used the
-   owner commands, and you don't need to copy it.
+3. Copy `baileys_auth_info`, `purga/data/`, `data/`, `.env` if present, and
+   custom files in `config/` (`owners.json`, `settings.json`,
+   `integration.json`) from the old folder into the new one. Copy only files
+   that exist and keep a backup.
 4. Open `iniciar.bat` in the new folder.
 
-If you downloaded the bot with Git, just type `git pull` in the bot's
-folder and open `iniciar.bat`.
+If you downloaded the bot with Git, do not force `git pull`; use the safe
+updater. If it blocks an update, review and preserve the changes.
 
 ### If the bot no longer replies to your commands
 
@@ -575,3 +570,154 @@ After this the bot can't get in anymore. If you start it, it will show
 
 If you change phones or link the bot again, also remove the old device
 from Linked devices.
+
+## BOT-SHADOW integration
+
+The integration keeps BOT-SHADOW's existing startup, commands, single
+Baileys session, and LA PURGA. Modules are opt-in per group where applicable.
+Wakaru is not started and no second WhatsApp connection is created.
+
+### Ubuntu installation
+
+Node.js 20 or newer is required. Install Node.js from an official source, then
+install system and project dependencies:
+
+```bash
+sudo apt update
+sudo apt install -y git ffmpeg python3 python3-pip pipx
+git clone https://github.com/opgbl/botstickers.git BOT-SHADOW
+cd BOT-SHADOW
+npm ci
+cp .env.example .env
+nano .env
+npm start
+```
+
+For YouTube name search, install `yt-dlp` (for example, `pipx install yt-dlp`)
+and set `YTDLP_PATH` in `.env` if it is not on `PATH`. Original sticker-link
+commands keep their own dependencies. Link WhatsApp by following the bot's
+prompts. Never share `baileys_auth_info`, `.env` or `config/owners.json`.
+
+### Windows 10 and Windows 11
+
+1. Install Node.js 20 or newer, Git and FFmpeg. FFmpeg can be installed with
+   `winget install Gyan.FFmpeg`.
+2. Clone or extract the repository and open a terminal in the project folder:
+
+   ```powershell
+   git clone https://github.com/opgbl/botstickers.git BOT-SHADOW
+   cd BOT-SHADOW
+   npm ci
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+3. Configure credentials for the providers you plan to use in `.env`. For
+   name-based YouTube search, install `yt-dlp` with
+   `winget install yt-dlp.yt-dlp`; if it is not on `PATH`, set
+   `YTDLP_PATH=C:\full\path\to\yt-dlp.exe` (quote paths containing spaces).
+4. Start by double-clicking `iniciar.bat` or running `.\iniciar.bat`. It
+   installs missing dependencies, checks for safe updates and keeps the
+   process in the foreground. Do not start a second bot copy.
+
+For executable troubleshooting, open a new terminal after installing tools
+and run `node --version`, `ffmpeg -version` and `yt-dlp --version`. Check that
+`.env` is beside `index.js` and `YTDLP_PATH` points to the `.exe` itself, not
+its directory. Relative configured paths resolve from the project directory.
+
+### Prefixes, aliases and administration
+
+Initial prefixes are `#` and `.`. Settings persist in
+`config/integration.json`.
+
+| Owner command | Use |
+| --- | --- |
+| `#prefijo list` | Show prefixes |
+| `#prefijo add !` / `#prefijo remove !` | Add or remove a prefix |
+| `#alias play .music` | Add a prefixed alias |
+| `#alias play reset` | Remove custom aliases for a command |
+| `#modulo list` | Show modules and the current group policy |
+| `#modulo downloads on|off` | In private, change global state; in a group, change its policy |
+| `#grupo vincular principal|admin|purga` | Link the current group to a role |
+| `#grupo list` | Show linked groups |
+| `#permisos` | Show the current group's policy |
+| `#adminbot add|remove <number>` | Manage bot-authorized admins |
+| `#notificacion <category> on|off` | Configure one notification category |
+
+The bot owner is not the same as a WhatsApp group admin. Bot admins are
+configured with `#adminbot` or `BOT_ADMIN_NUMBERS`. Group admins can only
+enable local group tools; they do not become bot owners.
+`#grupo vincular purga` does not replace the original `/purga vincular`.
+
+Initial role policies: primary group (stickers, downloads, AI and utilities),
+LA PURGA group (stickers and LA PURGA), administrative group (administrative
+AI, notifications and authorized tools), normal groups (stickers and
+utilities), and private chats (personal features, AI and owner tools). Link
+real group IDs after connecting. Administrative AI only responds to the owner
+and bot-authorized admins.
+
+By default, `downloads` and `ai` are enabled globally; `hd` and `groups` are
+disabled. Role policies still limit group access. The owner can enable HD with
+`#modulo hd on`; group tools require `#modulo groups on` in that group and
+then their individual activation.
+
+### Module commands
+
+| Command | Function and limits |
+| --- | --- |
+| `.play`, `.ytmp3` | Search by name with `yt-dlp` or process a YouTube link; downloads through Wakafy |
+| `.ytmp4` | Process YouTube and download through Wakafy |
+| `.spotify` | Public song/album metadata and audio search on YouTube; does not download Spotify audio or support playlists; albums are capped at 10 tracks |
+| `.soundcloud` | Individual tracks via public SoundCloud endpoints; no sets/playlists |
+| `.tiktok` | Download through an external web service with no configured key; provider availability/privacy are not guaranteed |
+| `.instagram`, `.facebook`, `.pinterest`, `.twitter` | Supported processing through Wakafy routes |
+| `.ai`, `.ia` | Chat with memory per user and chat; `.ai reset` or `.ai borrar memoria` clears that conversation's memory |
+| `.hd`, `.mejorar` | Enhance an attached or quoted image with iLoveIMG; maximum input 15 MB |
+
+In each group, admins can use `#antilink on|off`, `#welcome on|off`,
+`#goodbye on|off` and
+`#herramienta hidetag|kick|add|promote|demote|antidelete on|off` after the
+owner enables the `groups` module for that group. Kick/add/promote/demote also
+require the bot to be a group admin. `antidelete` is off by default: it
+temporarily keeps text and captions in memory (up to 500 messages, one hour)
+and republishes them when a deletion event is received. It does not restore
+media, survive restarts or archive content on disk.
+
+### Providers, credentials and costs
+
+- **Wakafy downloads:** set `WAKAFY_API_KEY`; `WAKAFY_BASE_URL` is optional.
+  YouTube uses `/v1/media/ytmp3` and `/v1/media/ytmp4`; Instagram/Facebook/X/
+  Pinterest use `/v1/media/*dl` routes. Wakafy receives the requested link.
+  Availability, quotas, terms and pricing depend on Wakafy; confirm them with
+  the provider before use.
+- **SoundCloud:** no separately configured key; it obtains a dynamic public
+  identifier. It can stop working if SoundCloud changes its endpoints.
+- **TikTok:** the implemented downloader requires no configured key, but relies
+  on a third-party service. Availability, cost and data handling are not
+  guaranteed.
+- **AI:** configure `AI_PROVIDER=openai-compatible`, `OPENAI_BASE_URL`,
+  `OPENAI_MODEL` and `OPENAI_API_KEY`; or `AI_PROVIDER=wakafy` with
+  `WAKAFY_API_KEY`, `WAKAFY_AI_PATH` and `WAKAFY_AI_MODEL`. Prompts and context
+  are sent to the selected provider. Cost/quotas depend on that provider. AI
+  has no terminal, code, file or administrative tools.
+- **HD:** no configured API key is required; an ephemeral session is obtained
+  from iLoveIMG and the image is uploaded there. The reference repository does
+  not document a verifiable fee or quota; check iLoveIMG's current terms before
+  use.
+
+Spotify playlists, SoundCloud sets and deleted-media restoration were not
+integrated. External services are not guaranteed to remain available. Only
+download content you are entitled to use and follow each platform's terms.
+
+### Notifications and updates
+
+Configure `errors`, `purga`, `connection`, `security`, `activity` and
+`downloads` independently with `#notificacion`. Notifications and AI memory
+are stored locally in `data/`; credentials are deliberately excluded. Link
+the administrative group with `#grupo vincular admin`.
+
+The updater only applies approved fast-forward updates on a branch tracking
+`origin`, with a clean worktree and no changes to protected files. If it stops,
+do not force `git pull` or discard local changes: review the diff and back up
+session, configuration and data. Do not manually delete or migrate the LA
+PURGA database.

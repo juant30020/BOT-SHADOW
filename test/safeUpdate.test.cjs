@@ -45,6 +45,13 @@ test('bloquea datos personalizados y permite código de LA PURGA aprobado en ori
   assert.equal(inspectUpdate(gitMock({ files: 'datos/purga.sqlite\0plugins/menu.js\0' }).runner).state, 'protected');
   assert.equal(inspectUpdate(gitMock({ files: 'plugins/purga.js\0purga/service.js\0' }).runner).state, 'available');
 });
+test('protege nuevos módulos, configuración, notificaciones y sesión contra actualizaciones', () => {
+  for (const file of [
+    'plugins/downloads.js', 'plugins/ai.js', 'plugins/hd.js', 'plugins/groups.js',
+    'core/accessControl.js', 'services/aiProvider.js', 'notifications/service.js',
+    'config/integration.json', '.env', 'baileys_auth_info/creds.json', 'data/ai-memory.json',
+  ]) assert.equal(isProtected(file), true, file);
+});
 test('no ejecuta merge cuando la inspección bloquea la actualización', () => {
   const mock = gitMock({ dirty: '?? AGENTS.md\0' }); const result = applyUpdate(inspectUpdate(mock.runner), mock.runner);
   assert.equal(result.updated, false); assert.ok(!mock.calls.some(([, args]) => args[0] === 'merge'));
