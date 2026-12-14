@@ -8,10 +8,16 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-where ffmpeg >nul 2>nul
+node -e "process.exit(+process.versions.node.split('.')[0]<20?1:0)"
 if errorlevel 1 (
-  echo Falta ffmpeg. Instálalo con: winget install Gyan.FFmpeg
-  echo Después cierra esta ventana y abre iniciar.bat otra vez.
+  echo Se necesita Node.js 20 o más nuevo. Descárgalo de https://nodejs.org
+  pause
+  exit /b 1
+)
+
+node scripts\check-media-tools.js
+if errorlevel 1 (
+  echo Instala FFmpeg y FFprobe o configura FFMPEG_PATH y FFPROBE_PATH en .env.
   pause
   exit /b 1
 )
@@ -20,13 +26,6 @@ where yt-dlp >nul 2>nul
 if errorlevel 1 echo Opcional: para hacer stickers desde links instala yt-dlp con: winget install yt-dlp.yt-dlp
 where instaloader >nul 2>nul
 if errorlevel 1 if not defined INSTALOADER_PATH echo Opcional: para stickers desde links de Instagram instala instaloader con: pip install instaloader
-
-node -e "process.exit(+process.versions.node.split('.')[0]<20?1:0)"
-if errorlevel 1 (
-  echo Se necesita Node.js 20 o más nuevo. Descárgalo de https://nodejs.org
-  pause
-  exit /b 1
-)
 
 if defined BOT_NO_UPDATE_CHECK goto skipupdate
 if not exist ".git" (

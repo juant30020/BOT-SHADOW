@@ -586,13 +586,15 @@ npm start
 
 Para búsqueda por nombre en YouTube, instala `yt-dlp` (por ejemplo,
 `pipx install yt-dlp`) y configura `YTDLP_PATH` en `.env` si no está en `PATH`.
+Si FFmpeg/FFprobe no están en `PATH`, configura `FFMPEG_PATH` y, si hace falta,
+`FFPROBE_PATH` con sus rutas ejecutables.
 Los comandos originales de stickers desde enlaces mantienen sus dependencias
 propias. Vincula WhatsApp siguiendo las instrucciones que muestra el bot. No
 compartas `baileys_auth_info`, `.env` ni `config/owners.json`.
 
 ### Windows 10 y Windows 11
 
-1. Instala Node.js 20 o posterior, Git y FFmpeg. Puedes instalar FFmpeg con
+1. Instala Node.js 20 o posterior y Git. Puedes instalar FFmpeg también con
    `winget install Gyan.FFmpeg`.
 2. Clona o extrae el repositorio y abre una terminal en la carpeta del bot:
 
@@ -604,14 +606,18 @@ compartas `baileys_auth_info`, `.env` ni `config/owners.json`.
    notepad .env
    ```
 
-3. En `.env`, configura las credenciales de los proveedores que vayas a usar.
-   Para búsquedas por nombre instala `yt-dlp` con
-   `winget install yt-dlp.yt-dlp`; si no queda en `PATH`, establece
-   `YTDLP_PATH=C:\ruta\completa\yt-dlp.exe` (usa una ruta entre comillas si
-   tiene espacios).
-4. Inicia con doble clic en `iniciar.bat` o ejecuta `.\iniciar.bat`. El script
-   instala dependencias faltantes, busca actualizaciones seguras y mantiene el
-   proceso en primer plano. No abras una segunda copia del bot.
+3. Ejecuta `preparar-windows.bat` con doble clic. El preparador instala las
+   dependencias npm con `npm ci`, ofrece instalar FFmpeg, yt-dlp y Python/
+   instaloader cuando falten, crea `.env` desde la plantilla sin sobrescribir
+   una configuración existente y escanea requisitos y herramientas. No inicia
+   WhatsApp. Si instala Node.js o FFmpeg y Windows aún no actualiza `PATH`,
+   cierra la ventana y vuelve a ejecutar el preparador.
+4. En `.env`, configura las credenciales de los proveedores que vayas a usar.
+   Si yt-dlp no está en `PATH`, establece `YTDLP_PATH=C:/ruta/yt-dlp.exe`;
+   usa barras `/` en rutas Windows dentro del `.env`.
+5. Cuando el escaneo indique que los requisitos están listos, inicia con
+   `iniciar.bat`. Busca actualizaciones seguras y mantiene el proceso en primer
+   plano. No abras una segunda copia del bot.
 
 Para comprobar problemas con ejecutables, abre una terminal nueva tras
 instalarlos y ejecuta `node --version`, `ffmpeg -version` y

@@ -597,10 +597,12 @@ For YouTube name search, install `yt-dlp` (for example, `pipx install yt-dlp`)
 and set `YTDLP_PATH` in `.env` if it is not on `PATH`. Original sticker-link
 commands keep their own dependencies. Link WhatsApp by following the bot's
 prompts. Never share `baileys_auth_info`, `.env` or `config/owners.json`.
+If FFmpeg/FFprobe are not on `PATH`, set `FFMPEG_PATH` and, if needed,
+`FFPROBE_PATH` to their executable paths.
 
 ### Windows 10 and Windows 11
 
-1. Install Node.js 20 or newer, Git and FFmpeg. FFmpeg can be installed with
+1. Install Node.js 20 or newer and Git. FFmpeg can also be installed with
    `winget install Gyan.FFmpeg`.
 2. Clone or extract the repository and open a terminal in the project folder:
 
@@ -612,13 +614,18 @@ prompts. Never share `baileys_auth_info`, `.env` or `config/owners.json`.
    notepad .env
    ```
 
-3. Configure credentials for the providers you plan to use in `.env`. For
-   name-based YouTube search, install `yt-dlp` with
-   `winget install yt-dlp.yt-dlp`; if it is not on `PATH`, set
-   `YTDLP_PATH=C:\full\path\to\yt-dlp.exe` (quote paths containing spaces).
-4. Start by double-clicking `iniciar.bat` or running `.\iniciar.bat`. It
-   installs missing dependencies, checks for safe updates and keeps the
-   process in the foreground. Do not start a second bot copy.
+3. Double-click `preparar-windows.bat`. It installs npm dependencies with
+   `npm ci`, offers to install missing FFmpeg, yt-dlp and Python/instaloader,
+   creates `.env` from the template without replacing an existing
+   configuration, and scans requirements and tools. It does not start
+   WhatsApp. If Node.js or FFmpeg was installed but Windows has not refreshed
+   `PATH`, close the window and run the preparer again.
+4. Configure provider credentials in `.env`. If yt-dlp is not on `PATH`, set
+   `YTDLP_PATH=C:/path/to/yt-dlp.exe`; use forward slashes in Windows paths in
+   `.env`.
+5. Once the scan reports all required components ready, start with
+   `iniciar.bat`. It checks for safe updates and keeps the process in the
+   foreground. Do not start a second bot copy.
 
 For executable troubleshooting, open a new terminal after installing tools
 and run `node --version`, `ffmpeg -version` and `yt-dlp --version`. Check that

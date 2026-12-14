@@ -49,7 +49,8 @@ test('protege nuevos módulos, configuración, notificaciones y sesión contra a
   for (const file of [
     'plugins/downloads.js', 'plugins/ai.js', 'plugins/hd.js', 'plugins/groups.js',
     'core/accessControl.js', 'services/aiProvider.js', 'notifications/service.js',
-    'config/integration.json', '.env', 'baileys_auth_info/creds.json', 'data/ai-memory.json',
+    'config/integration.json', 'config/soundStickers.json', 'config/update.json',
+    '.env', 'baileys_auth_info/creds.json', 'data/ai-memory.json',
   ]) assert.equal(isProtected(file), true, file);
 });
 test('no ejecuta merge cuando la inspección bloquea la actualización', () => {
@@ -66,4 +67,5 @@ test('los arrancadores no contienen actualización HTTP ni reset destructivo', (
   const sources = ['start.sh', 'iniciar.bat', 'utils/gitRepair.js', 'utils/updater.js']
     .map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
   assert.doesNotMatch(sources, /git\s+pull|reset\s+--hard|git\s+clean|raw\.githubusercontent|api\.github\.com/i);
+  assert.match(fs.readFileSync(path.join(root, 'start.sh'), 'utf8'), /^#!\/usr\/bin\/env bash/);
 });

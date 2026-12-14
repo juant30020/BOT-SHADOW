@@ -11,7 +11,8 @@ const ROOT = path.join(__dirname, '..');
 const PROTECTED_PATHS = [
   'purga/data/', 'datos/', 'data/', 'temp/', 'baileys_auth_info/',
   'config/purga.json', 'config/purga/', 'config/integration.json',
-  'config/settings.json', 'config/owners.json',
+  'config/settings.json', 'config/owners.json', 'config/soundStickers.json',
+  'config/update.json',
   'core/', 'services/', 'notifications/', 'plugins/modules.js', 'plugins/ai.js',
   'plugins/downloads.js', 'plugins/hd.js', 'plugins/groups.js',
   '.env',
